@@ -1,10 +1,13 @@
 # Stock DV4mini firmware (archive copy)
 
 This folder keeps an **unmodified archive copy of the DV4mini's original
-firmware**, so a stick can always be put back to stock even if the
-download goes away. It is not part of DV4Mini-Multimode: it is not built,
-changed or covered by this repository's GPL licence. Its copyright stays
-with its authors.
+firmware**.
+
+> **It is hosted here only for archive purposes, and to help recover a
+> stick to its factory firmware should that ever be needed.**
+
+It is not part of DV4Mini-Multimode: it is not built, changed or covered by
+this repository's GPL licence. Its copyright stays with its authors.
 
 | | |
 |---|---|

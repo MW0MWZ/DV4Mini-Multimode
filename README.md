@@ -117,9 +117,10 @@ again.
 
 The stock firmware, `DV4mini_177.fw2` (V01.77), can be downloaded from
 [xreflector.net](http://xreflector.net/Download/DV4mini/Firmware/inhalt.html).
-Unzip it and flash it as above to go back to stock. An unmodified archive
-copy is kept in [`stock-firmware/`](stock-firmware/) in case the download
-ever disappears.
+Unzip it and flash it as above to go back to stock. An unmodified copy is
+also kept in [`stock-firmware/`](stock-firmware/). It is hosted here only
+for archive purposes, and to help recover a stick to its factory firmware
+should that ever be needed.
 
 ## Host set-up
 
