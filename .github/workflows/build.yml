@@ -2,15 +2,18 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # Build the firmware and dv4flash for every platform, test them, and on a
 # version tag (v*) publish a GitHub release with everything attached.
-# Pushes and pull requests build only the half that changed; tags and
-# manual runs build everything.
+# Pushes and pull requests build only the half that changed, and nothing
+# at all for documentation alone; tags and manual runs build everything
+# (GitHub does not apply path filters to tag pushes).
 name: build
 
 on:
   push:
     branches: [main]
     tags: ['v*']
+    paths-ignore: ['**.md', 'LICENSE']
   pull_request:
+    paths-ignore: ['**.md', 'LICENSE']
   workflow_dispatch:
 
 permissions:

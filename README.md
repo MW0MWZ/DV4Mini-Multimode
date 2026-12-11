@@ -6,6 +6,11 @@
 </p>
 
 <p align="center">
+  <img alt="The DV4mini USB stick" src="http://xreflector.net/Download/DV4mini/DV4mini.jpg" width="420"><br>
+  <sub>DV4mini photo: <a href="http://xreflector.net/">xreflector.net</a></sub>
+</p>
+
+<p align="center">
   <a href="https://github.com/MW0MWZ/DV4Mini-Multimode/actions/workflows/build.yml"><img alt="Build" src="https://github.com/MW0MWZ/DV4Mini-Multimode/actions/workflows/build.yml/badge.svg"></a>
   <a href="https://github.com/MW0MWZ/DV4Mini-Multimode/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/MW0MWZ/DV4Mini-Multimode?sort=semver&label=release"></a>
   <a href="https://github.com/MW0MWZ/DV4Mini-Multimode/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/MW0MWZ/DV4Mini-Multimode/total"></a>
@@ -110,6 +115,10 @@ dv4flash flash DV4mini_177.fw2          # back to the stock firmware
 If a flash is interrupted, the stick waits in its bootloader. Run `flash`
 again.
 
+The stock firmware, `DV4mini_177.fw2` (V01.77), can be downloaded from
+[xreflector.net](http://xreflector.net/Download/DV4mini/Firmware/inhalt.html).
+Unzip it and flash it as above to go back to stock.
+
 ## Host set-up
 
 In `MMDVM-Host.ini`, set the modem up as a USB MMDVM_HS hotspot:
@@ -151,6 +160,9 @@ The modem's protocol layer is built on the work of others:
 - **[DVMEGA-Multimode](https://github.com/mjwgeek/DVMEGA-Multimode)** by
   Mike WG5EEK. Its port of that protocol layer to a small microcontroller
   is the base this firmware's modem layer started from.
+
+The DV4mini photo and the stock firmware are from
+[xreflector.net](http://xreflector.net/).
 
 With thanks to Colin Durbridge G4EML, Florian Wolters DF2ET and KI6ZUM,
 whose code is also part of the protocol layer. Each source file names its
