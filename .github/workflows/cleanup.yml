@@ -1,0 +1,32 @@
+# Copyright (C) 2026 MW0MWZ
+# SPDX-License-Identifier: GPL-2.0-only
+# Tidy Actions after every build, weekly, or by hand: stale caches and old
+# runs (see .github/scripts/cleanup.sh). Release runs are always kept.
+name: cleanup
+
+on:
+  workflow_run:
+    workflows: [build]
+    types: [completed]
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: cleanup
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+      - name: Delete stale caches and old runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh .github/scripts/cleanup.sh
