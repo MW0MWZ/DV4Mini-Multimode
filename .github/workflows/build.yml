@@ -1,0 +1,192 @@
+# Copyright (C) 2026 MW0MWZ
+# SPDX-License-Identifier: GPL-2.0-only
+# Build the firmware and dv4flash for every platform, test them, and on a
+# version tag (v*) publish a GitHub release with everything attached.
+# Pushes and pull requests build only the half that changed; tags and
+# manual runs build everything.
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      firmware: ${{ steps.diff.outputs.firmware }}
+      flasher: ${{ steps.diff.outputs.flasher }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: What changed
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          all() { echo "firmware=true" >> "$GITHUB_OUTPUT"; echo "flasher=true" >> "$GITHUB_OUTPUT"; exit 0; }
+          case "$GITHUB_REF" in refs/tags/*) all ;; esac
+          [ "$EVENT" = workflow_dispatch ] && all
+          base=${PR_BASE:-$BEFORE}
+          # New branch, or a force push past history we don't have: all.
+          git cat-file -e "$base^{commit}" 2>/dev/null || all
+          files=$(git diff --name-only "$base" "$GITHUB_SHA")
+          echo "$files"
+          has() { echo "$files" | grep -qE "$1" && echo true || echo false; }
+          wf='^\.github/workflows/'
+          echo "firmware=$(has "^firmware/|^tools/toolchain/|^tools/rfplan\.py$|$wf")" >> "$GITHUB_OUTPUT"
+          echo "flasher=$(has "^tools/dv4flash/|^tools/build\.sh$|^tools/test/|^tools/dev/mmdvmprobe\.c$|$wf")" >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
+  firmware:
+    needs: changes
+    if: needs.changes.outputs.firmware == 'true'
+    runs-on: ubuntu-24.04
+    env:
+      AVR32_PREFIX: ${{ github.workspace }}/avr32
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Toolchain cache
+        id: tc
+        uses: actions/cache@v6
+        with:
+          path: avr32
+          key: avr32-stretch-static-${{ hashFiles('tools/toolchain/*.sh') }}
+      - name: Build the AVR32 toolchain
+        # Static, on Debian 9: the assembler's output depends on the C
+        # library it runs against (newer glibc gives a few different bytes),
+        # so it carries Debian 9's, as the image every tested build came from.
+        # Sources are fetched out here; the Debian 9 archive no longer
+        # installs git.
+        if: steps.tc.outputs.cache-hit != 'true'
+        run: |
+          tools/toolchain/fetch-sources.sh "$RUNNER_TEMP/tc/src"
+          mkdir -p "$AVR32_PREFIX" "$RUNNER_TEMP/tc/build"
+          docker run --rm -v "$PWD/tools/toolchain:/tc:ro" \
+            -v "$RUNNER_TEMP/tc:/work" -v "$AVR32_PREFIX:/opt/avr32" \
+            -e WORK=/work -e JOBS="$(nproc)" -e STATIC=1 debian:stretch sh -c '
+              echo "deb http://archive.debian.org/debian stretch main" > /etc/apt/sources.list &&
+              apt-get -qq -o Acquire::Check-Valid-Until=false update &&
+              apt-get -qq install -y --no-install-recommends build-essential bison flex m4 bzip2 &&
+              /tc/build-toolchain.sh /opt/avr32 &&
+              chown -R '"$(id -u):$(id -g)"' /opt/avr32'
+      - name: Build the firmware
+        run: |
+          # The commit date, not today's: the same commit gives the same image.
+          export BUILD_DATE=$(git log -1 --format=%cd --date=format:%Y%m%d)
+          firmware/build.sh
+          mkdir -p out
+          cp firmware/build/dv4mini-multimode.fw2 out/
+          DEBUG=1 firmware/build.sh
+          cp firmware/build/dv4mini-multimode.fw2 out/dv4mini-multimode-debug.fw2
+          JAPAN=1 firmware/build.sh
+          cp firmware/build/dv4mini-multimode.fw2 out/dv4mini-multimode-japan.fw2
+      - uses: actions/upload-artifact@v7
+        with:
+          name: firmware
+          path: out/
+
+  flasher-linux:
+    needs: changes
+    if: needs.changes.outputs.flasher == 'true'
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        include:
+          - { arch: x86_64,  platform: linux/amd64 }
+          - { arch: armhf,   platform: linux/arm/v6 }   # Alpine armhf = ARMv6
+          - { arch: aarch64, platform: linux/arm64 }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: docker/setup-qemu-action@v4
+      - name: Build (Alpine, musl, fully static)
+        run: |
+          docker run --rm --platform ${{ matrix.platform }} \
+            -v "$PWD:/r" -w /r alpine:3.23 sh -c '
+              apk add -q gcc musl-dev git &&
+              git config --global --add safe.directory /r &&
+              sh tools/build.sh &&
+              chown -R '"$(id -u):$(id -g)"' tools/build'
+          file tools/build/*
+      - name: Test against the simulated stick
+        # The static binary runs here directly (through QEMU for ARM). The
+        # image flashed is random: the test checks every byte arrives.
+        run: |
+          head -c 40000 /dev/urandom > test.fw2
+          sh tools/test/run_tests.sh test.fw2 /tmp/t \
+            "$PWD/tools/build/dv4flash-linux-${{ matrix.arch }}" | tee test.log
+          ! grep -q '^FAIL' test.log
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dv4flash-linux-${{ matrix.arch }}
+          path: tools/build/dv4flash-linux-${{ matrix.arch }}
+
+  flasher-windows:
+    needs: changes
+    if: needs.changes.outputs.flasher == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Build (mingw-w64)
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y gcc-mingw-w64-x86-64 wine
+          CC=x86_64-w64-mingw32-gcc sh tools/build.sh
+      - name: Smoke test under Wine
+        # No stick here: it must start, show usage and report none found.
+        run: |
+          export WINEDEBUG=-all
+          wine tools/build/dv4flash-windows-x86_64.exe 2>&1 | tee usage.log || true
+          grep -q 'usage: dv4flash' usage.log
+          wine tools/build/dv4flash-windows-x86_64.exe identify 2>&1 | tee id.log || true
+          grep -q 'no DV4mini found' id.log
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dv4flash-windows-x86_64
+          path: tools/build/dv4flash-windows-x86_64.exe
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [firmware, flasher-linux, flasher-windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: art
+      - name: Collect
+        run: |
+          mkdir rel
+          cp art/firmware/dv4mini-multimode.fw2 \
+            rel/dv4mini-multimode-${GITHUB_REF_NAME}.fw2
+          cp art/firmware/dv4mini-multimode-debug.fw2 \
+            rel/dv4mini-multimode-${GITHUB_REF_NAME}-debug.fw2
+          cp art/firmware/dv4mini-multimode-japan.fw2 \
+            rel/dv4mini-multimode-${GITHUB_REF_NAME}-japan.fw2
+          cp art/dv4flash-*/dv4flash-* rel/
+          chmod +x rel/dv4flash-linux-*
+          (cd rel && sha256sum * > SHA256SUMS)
+          cat rel/SHA256SUMS
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" rel/* \
+            --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" \
+            --generate-notes

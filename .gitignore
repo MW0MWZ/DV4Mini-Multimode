@@ -1,0 +1,7 @@
+build/
+tools/toolchain/work/
+*.o
+*.elf
+*.bin
+*.fw2
+__pycache__/
