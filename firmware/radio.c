@@ -9,6 +9,9 @@
  *                  The board's loop filter is sized for it: R 1 with
  *                  2.1 mA cost 18 dB of received signal.
  *   R5 0x000024F5  IF filter divider 295 (XTAL/295 = 50 kHz), coarse cal.
+ *   R6             fine IF calibration: 0x05070E16 on ADF7021; on the
+ *                  ADF7021-N (silicon product 0x211) its own tone dividers
+ *                  for 9/13.5/18.5 kHz IF filter, dwell 100.
  *   R9 0x100231E9  AGC auto (thresholds 30/70), mixer high linearity.
  *   R15 0x000E000F CLK mux 7 (TxRxCLK on CLKOUT): SPI mode with R0 DB28.
  * R0: UART/SPI mode, MUXOUT digital lock detect (on PA06), TR bit, LO =
@@ -352,7 +355,8 @@ void radio_off(void)
 
 int radio_rx(const struct rf_plan *p, uint32_t rx_hz)
 {
-	uint32_t r0;
+	uint32_t r0, r6;
+	uint16_t silicon;
 
 	if (!radio_r0(rx_hz, 1, &r0))
 		return 0;
@@ -363,21 +367,42 @@ int radio_rx(const struct rf_plan *p, uint32_t rx_hz)
 	delay_ms(1);
 	adf_ce(1);                          /* regulator ready, 10 us */
 	delay_ms(1);                        /* crystal settling, 1 ms */
+	/* Silicon revision is valid without setting other registers. */
+	silicon = adf_readback(ADF_RB_SILICON);
+	adf_write(0x00000007u);             /* R7: readback disabled */
+	r6 = 0x05070E16u;                   /* ADF7021 fine IF calibration */
+	if ((silicon >> 4) == 0x211u) {
+		/* ADF7021-N fine tones depend on R4 IF filter BW (9 kHz:
+		 * 78.1/116.3, 13.5 kHz: 79.4/116.3, 18.5 kHz: 78.1/119 kHz);
+		 * dwell 100 at SEQCLK ~100 kHz gives ~1 ms/tone (>=800 us). */
+		uint32_t bw = (p->r4 >> 30) & 3u;
+		uint32_t lo = (bw == 1u) ? 93u : 94u;
+		uint32_t up = (bw == 2u) ? 62u : 63u;
+		r6 = 6u | (1u << 4) | (lo << 5) | (up << 13) | (100u << 21);
+	}
 	rx_r1 = r1_for(rx_hz - IF_HZ);
 	adf_write(rx_r1);                   /* VCO on */
 	delay_ms(1);                        /* VCO settling, 0.7 ms */
 	adf_write(p->r3);                   /* Tx/Rx clocks */
-	adf_write(R5_IF_CAL);               /* coarse IF filter calibration */
-	delay_ms(1);                        /* 0.2 ms */
-	adf_write(R9_AGC);
-	adf_write(p->r13);
-	adf_write(R15_SPI);
+	adf_write(p->r4);                   /* demodulator */
+	/* Write the RX register set as DVMEGA/MMDVM_HS do: R4 before the
+	 * IF calibration registers, R6 fine IF cal, R2, R14, R11/R12
+	 * sync detector. */
+	adf_write(r6);                      /* R6 fine IF filter calibration */
+	adf_write(R5_IF_CAL);               /* R5 coarse IF filter calibration */
+	delay_ms(50);                       /* filter calibration */
 	adf_write(r0);                      /* PLL on, receive */
 	delay_ms(1);                        /* PLL settling, 40 us */
-	adf_write(p->r4);                   /* demodulator on */
+	adf_write(2u | ((uint32_t)p->txmod << 4) | ((uint32_t)p->tfd << 19));
+	adf_write(0x0000000Eu);             /* R14 test DAC */
+	adf_write(R9_AGC);
 	/* AFC per mode: never for 4FSK (user's rule; the plans already
 	 * have it off, this makes sure). */
 	adf_write(p->four ? p->r10 & ~R10_AFC_ENABLE : p->r10);
+	adf_write(0x0000003Bu);             /* R11 sync word detect */
+	adf_write(0x0000010Cu);             /* R12 SWD threshold */
+	adf_write(p->r13);
+	adf_write(R15_SPI);
 	rx_r0 = r0;
 	cur_bitrate = p->bitrate;
 	cur_r3 = p->r3;

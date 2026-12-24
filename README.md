@@ -26,7 +26,7 @@ modem that MMDVM-Host drives like any other.
 | **Modes** | D-Star · DMR · YSF · P25 · NXDN · POCSAG · dPMR · M17 (experimental) |
 | **Operation** | Simplex hotspot, 70 cm |
 | **Host** | MMDVM-Host, as an MMDVM_HS modem on `/dev/ttyACM0` |
-| **Hardware** | AT32UC3B064 + ADF7021, 14.7456 MHz TCXO |
+| **Hardware** | AT32UC3B064 + ADF7021 / ADF7021-N, 14.7456 MHz TCXO |
 
 ## Features
 
@@ -34,6 +34,9 @@ modem that MMDVM-Host drives like any other.
   dashboards that expect an MMDVM_HS hotspot.
 - **Low BER in every mode.** Per-mode ADF7021 settings, taken from the
   datasheet and tuned on air.
+- **ADF7021-N aware.** Detects the ADF7021-N silicon revision and uses its
+  IF filter calibration tones for the selected receive bandwidth; original
+  ADF7021 parts keep the default calibration.
 - **Per-mode frequency offsets** (`ModeOffsets`) to trim each mode on its own.
 - **MMDVMCal support.** BER measurement in every mode, RSSI calibration and
   the interrupt counter.
