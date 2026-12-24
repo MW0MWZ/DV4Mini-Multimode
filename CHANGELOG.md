@@ -17,13 +17,14 @@
   50 ms calibration wait. Original ADF7021 parts keep the existing
   `0x05070E16` fine-calibration word.
 - Verification on a DV4mini (ADF7021-N, silicon readback `0x2111`) at
-  439.000 MHz with the FCT R8000A generator (generator output quoted
-  before the 20 dB pad; DV4mini commanded to 439.000264 MHz):
-  - P25 C4FM RX: full frame rate from -30 to -75 dBm; partial at -80 dBm
-    (11 LDU frames in a 2.5 s window); none at -85 dBm and below.
-  - NXDN4800 RX: full frame rate from -30 to -75 dBm; partial at -80 dBm
-    (24 frames in 2.5 s); none at -85 dBm and below.
-  - Frequency offset (generator -50 dBm): P25 full rate from -400 to
+  439.000 MHz with the FCT R8000A generator (levels at the DV4mini port:
+  R8000 generator output less the 20 dB pad; DV4mini commanded to
+  439.000264 MHz):
+  - P25 C4FM RX: full frame rate from -50 to -95 dBm; partial at -100 dBm
+    (11 LDU frames in a 2.5 s window); none at -105 dBm and below.
+  - NXDN4800 RX: full frame rate from -50 to -95 dBm; partial at -100 dBm
+    (24 frames in 2.5 s); none at -105 dBm and below.
+  - Frequency offset (at -70 dBm at the port): P25 full rate from -400 to
     +500 Hz with partial at -500 Hz; NXDN full rate from -200 to +100 Hz,
     none outside that range.
 - Bench note: the 441.9 MHz test frequency had an intermittent co-channel
