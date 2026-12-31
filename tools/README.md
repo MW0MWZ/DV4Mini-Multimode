@@ -57,13 +57,15 @@ export AVR32_PREFIX=/opt/avr32     # or put /opt/avr32/bin on your PATH
 firmware/build.sh
 ```
 
-The image is `firmware/build/dv4mini-multimode.fw2`. The version string
-carries the build date and the Git commit, so commit before you build.
+The image is `firmware/build/dv4mini-multimode.fw2`. One image serves both
+the 70 cm and the 2 m stick: the firmware reads which it is at start-up.
+The version string carries the build date and the Git commit, so commit
+before you build.
 
 | Variable | Effect |
 |---|---|
 | `DEBUG=1` | Adds the diagnostic commands (`0xF1` board state, `0xF2` Rx/Tx switch timing) |
-| `JAPAN=1` | Caps channels at 440 MHz for Japan's band plan; the version string says `Japan` |
+| `JAPAN=1` | Japan's band plan: 70 cm capped at 440 MHz, 2 m at 146 MHz; the version string says `Japan` |
 | `BUILD_DATE=YYYYMMDD`, `GIT_ID=abc1234` | Reproduce an earlier image byte for byte |
 
 ## 3. dv4flash

@@ -255,9 +255,19 @@ static void status(){
 static void version(){
  // MMDVM_HS-style, as MMDVMCal and Pi-Star MCP expect of an MMDVM_HS
  // hotspot (MCP: the "MMDVM_HS-" prefix, "ADF7021" for a calibratable radio).
- static const char desc[] PROGMEM="MMDVM_HS-v" DV4MINI_VERSION " " GITDATE " 14.7456MHz ADF7021 DV4mini FW by MW0MWZ Lights ModeOffsets dPMR" REGION " GitID #" GITVERSION;
- modemOutput(0xe0);modemOutput(sizeof(desc)+3);modemOutput(0);modemOutput(1);
- for(uint8_t i=0;i<sizeof(desc)-1;i++)modemOutput(pgm_read_byte(desc+i));
+ // One image serves both sticks, so the band is a run-time token: " VHF "
+ // on a 2 m stick, " UHF " on a 70 cm one, each left and right spaced so a
+ // host can match on the whole word.
+ static const char d1[] PROGMEM="MMDVM_HS-v" DV4MINI_VERSION " " GITDATE " 14.7456MHz ADF7021 DV4mini FW by MW0MWZ Lights ModeOffsets dPMR ";
+ static const char vhf[] PROGMEM="VHF";
+ static const char uhf[] PROGMEM="UHF";
+ static const char d2[] PROGMEM=REGION " GitID #" GITVERSION;
+ const char* band=boardBandVhf()?vhf:uhf;
+ uint8_t n1=sizeof(d1)-1,nb=3,n2=sizeof(d2)-1;
+ modemOutput(0xe0);modemOutput(uint8_t(n1+nb+n2+4));modemOutput(0);modemOutput(1);
+ for(uint8_t i=0;i<n1;i++)modemOutput(pgm_read_byte(d1+i));
+ for(uint8_t i=0;i<nb;i++)modemOutput(pgm_read_byte(band+i));
+ for(uint8_t i=0;i<n2;i++)modemOutput(pgm_read_byte(d2+i));
 }
 static void ack(uint8_t c,uint8_t e){uint8_t p[2]={c,e};emit(e?0x7f:0x70,p,e?2:1);}
 static uint32_t le(const uint8_t*p){return uint32_t(p[0])|(uint32_t(p[1])<<8)|(uint32_t(p[2])<<16)|(uint32_t(p[3])<<24);}

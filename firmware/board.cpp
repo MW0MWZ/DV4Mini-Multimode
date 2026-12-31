@@ -117,6 +117,11 @@ bool uhfReg0(uint32_t hz, bool rx, uint32_t &word)
 	return radio_r0(hz, rx ? 1 : 0, &word) != 0;
 }
 
+bool boardBandVhf()
+{
+	return radio_band_vhf() != 0;
+}
+
 /* ------------------------------------------------------ mode offsets */
 
 /* MMDVM_SET_OFFSETS (0x0E), as the WPSD MMDVM_HS ("ModeOffsets" in the

@@ -2,12 +2,18 @@
  * DV4mini radio: ADF7021 per-mode set-up (rf_plan.h, derived from the
  * datasheet by tools/rfplan.py) and the SPI0 slave data path.
  *
+ * The stick came in two variants, 70 cm and 2 m, told apart at run time
+ * (radio_band_vhf) and both served by this one image.
+ *
  * Fixed words, ADF7021 datasheet Rev. D:
- *   R1 0x00575041  R counter 4 (PFD 3.6864 MHz), CP 1.5 mA, XOSC on,
- *                  internal-inductor VCO, VCO_BIAS 10, RF divide-by-2:
+ *   R1 0x00575041  70 cm: R counter 4 (PFD 3.6864 MHz), CP 1.5 mA, XOSC
+ *                  on, internal-inductor VCO, VCO_BIAS 10, RF divide-by-2:
  *                  what stock V01.77 writes at runtime (and MMDVM_HS).
  *                  The board's loop filter is sized for it: R 1 with
  *                  2.1 mA cost 18 dB of received signal.
+ *   R1 0x021F5041  2 m: the same R counter and divider, but the external-
+ *                  inductor VCO (DB25) and VCO_BIAS 3, which the datasheet
+ *                  calls for below the internal VCO's range.
  *   R5 0x000024F5  IF filter divider 295 (XTAL/295 = 50 kHz), coarse cal.
  *   R9 0x100231E9  AGC auto (thresholds 30/70), mixer high linearity.
  *   R15 0x000E000F CLK mux 7 (TxRxCLK on CLKOUT): SPI mode with R0 DB28.
@@ -236,8 +242,11 @@ static int sw_r0(uint32_t word, int to_tx)
 #define XTAL_HZ        14745600u
 #define PFD_HALF       (XTAL_HZ / 8u)   /* stock: R = 4, PFD 3.6864 MHz, RF/2 */
 #define IF_HZ          100000u
-#define VCO_MIN_HZ     431000000u    /* RF range, Table 1 / Table 9 */
-#define VCO_MAX_HZ     475000000u
+
+/* ----------------------------------------------------------- 70 cm */
+
+#define UHF_VCO_MIN_HZ 431000000u    /* RF range, Table 1 / Table 9 */
+#define UHF_VCO_MAX_HZ 475000000u
 /* The range applies to the VCO: the LO in receive (100 kHz under the
  * channel), the RF in transmit. Measured on the stick (2026-12-10, DMR
  * receive, PLL lock over 30 s): LO 430.900 MHz unlocked 5 of 15
@@ -246,16 +255,83 @@ static int sw_r0(uint32_t word, int to_tx)
  * datasheet's edge: receive channels from 431.200 MHz, transmit from
  * 431.100 MHz. Checked on the frequency actually tuned, offsets
  * included. */
-#define TX_MIN_HZ      431100000u
-#define LO_MIN_HZ      TX_MIN_HZ
+#define UHF_TX_MIN_HZ  431100000u
+#define UHF_LO_MIN_HZ  UHF_TX_MIN_HZ
 #define VCO_ADJ_HZ     450000000u    /* Table 9: VCO_ADJUST 11 from here */
+/* Satellite sub-band 435-438 MHz (ISS etc.), refused as MMDVM_HS does
+ * (IO.h BAN2). */
+#define UHF_SAT_MIN_HZ 435000000u
+#define UHF_SAT_MAX_HZ 438000000u
+/* 450 MHz is the highest 70 cm frequency any country allocates to
+ * amateurs: receive and transmit channels above it are refused, although
+ * the chip tunes to 471.86 MHz. The Japan build (JAPAN=1) stops at
+ * 440 MHz, the top of its 430-440 MHz allocation. */
+#ifdef DV4MINI_JAPAN
+#define UHF_MAX_HZ     440000000u
+#else
+#define UHF_MAX_HZ     450000000u
+#endif
+
+/* ------------------------------------------------------------- 2 m */
+
+/* The 2 m board's external-inductor VCO. This firmware keeps to the
+ * amateur allocation rather than to whatever the inductor would
+ * reach: 144.000-148.000 MHz, receive and
+ * transmit alike, with the receive LO 100 kHz under the channel as on
+ * 70 cm. The Japan build (JAPAN=1) stops at 146.000 MHz, the top of its
+ * 144-146 MHz allocation. */
+#define VHF_MIN_HZ     144000000u
+#define VHF_TX_MIN_HZ  VHF_MIN_HZ
+#define VHF_LO_MIN_HZ  (VHF_MIN_HZ - IF_HZ)
+/* Satellite sub-band 145.800-146.000 MHz, refused as MMDVM_HS does
+ * (IO.h BAN1). In the Japan build it takes the top of the band, which
+ * leaves 144.000-145.800 MHz. */
+#define VHF_SAT_MIN_HZ 145800000u
+#define VHF_SAT_MAX_HZ 146000000u
+#ifdef DV4MINI_JAPAN
+#define VHF_MAX_HZ     146000000u
+#else
+#define VHF_MAX_HZ     148000000u
+#endif
+#define VHF_VCO_MAX_HZ VHF_MAX_HZ
+
+/* ------------------------------------------------------------ band */
+
+/* The DV4mini shipped as a 70 cm stick and a 2 m stick. They differ in
+ * the ADF7021's VCO: the 2 m board carries the external inductor the chip
+ * needs below its internal 862-956 MHz VCO band (R1 DB25), and each
+ * board's filtering and matching suit its own band, so neither can work
+ * the other's.
+ *
+ * Which one this is comes from a factory byte the vendor bootloader holds
+ * at 0x800007F0: bit 7 set is believed to mark a 2 m board. Reading it
+ * wrong cannot harm the stick - the synthesiser simply will not lock on
+ * the other band's frequencies.
+ *
+ * The byte is safe to rely on. It lives in flash page 3, inside the
+ * vendor bootloader's own 0x80000000-0x80003FFF, which the bootloader
+ * executes from and so cannot erase; bootloader_request() writes page 127
+ * and nothing else, and dv4flash refuses to feed the bootloader any page
+ * below 0x80004000. So it survives flashing, reflashing and going back to
+ * stock. */
+#define UNIT_BAND_BYTE (*(const volatile uint8_t *)0x800007F0u)
+#define UNIT_BAND_VHF  0x80u
+
+int radio_band_vhf(void)
+{
+	return (UNIT_BAND_BYTE & UNIT_BAND_VHF) != 0u;
+}
 
 #define R0_UART_SPI    (1u << 28)
 #define R0_RX          (1u << 27)
 #define R0_MUX_LOCK    (2u << 29)
 
 #define R1_UHF         0x00575041u   /* stock V01.77 / MMDVM_HS: R 4, CP 1.5 mA, VCO_BIAS 10 */
-#define R1_VCO_ADJ_HI  (3u << 23)    /* VCO_ADJUST 11: 450-470 MHz */
+/* The 2 m board's VCO: the same R counter, charge pump and RF divider as
+ * 70 cm, with the external-inductor VCO (DB25) and VCO_BIAS 3, which the
+ * datasheet gives for an external inductor. VCO_ADJUST stays at 00. */
+#define R1_VHF         0x021F5041u
+#define R1_VCO_ADJ_HI  (3u << 23)    /* VCO_ADJUST 11: 450-470 MHz (70 cm) */
 #define R5_IF_CAL      0x000024F5u
 /* R9: automatic AGC with the mixer in enhanced linearity (datasheet
  * Table 14 "Enhanced Linearity High Gain": LNA_MODE 0, MIXER_LINEARITY
@@ -274,34 +350,39 @@ static int sw_r0(uint32_t word, int to_tx)
 /* R1 for the VCO frequency (the LO in receive, the RF in transmit). */
 static uint32_t r1_for(uint32_t vco_hz)
 {
+	if (radio_band_vhf())
+		return R1_VHF;
 	return R1_UHF | (vco_hz >= VCO_ADJ_HZ ? R1_VCO_ADJ_HI : 0u);
 }
-
-/* Satellite sub-band 435-438 MHz (ISS etc.), refused as MMDVM_HS does
- * (IO.h BAN2; its 2 m BAN1 is outside what this chip can tune). */
-#define SAT_MIN_HZ     435000000u
-#define SAT_MAX_HZ     438000000u
-/* 450 MHz is the highest 70 cm frequency any country allocates to
- * amateurs: receive and transmit channels above it are refused, although
- * the chip tunes to 471.86 MHz. The Japan build (JAPAN=1) stops at
- * 440 MHz, the top of its 430-440 MHz allocation. */
-#ifdef DV4MINI_JAPAN
-#define BAND_MAX_HZ    440000000u
-#else
-#define BAND_MAX_HZ    450000000u
-#endif
 
 int radio_r0(uint32_t hz, int rx, uint32_t *word)
 {
 	uint32_t lo = rx ? hz - IF_HZ : hz, n, rem, frac;
+	uint32_t ch_max, sat_min, sat_max, tx_min, lo_min, vco_max;
 
-	if (hz >= SAT_MIN_HZ && hz <= SAT_MAX_HZ)
+	if (radio_band_vhf()) {
+		ch_max  = VHF_MAX_HZ;
+		sat_min = VHF_SAT_MIN_HZ;
+		sat_max = VHF_SAT_MAX_HZ;
+		tx_min  = VHF_TX_MIN_HZ;
+		lo_min  = VHF_LO_MIN_HZ;
+		vco_max = VHF_VCO_MAX_HZ;
+	} else {
+		ch_max  = UHF_MAX_HZ;
+		sat_min = UHF_SAT_MIN_HZ;
+		sat_max = UHF_SAT_MAX_HZ;
+		tx_min  = UHF_TX_MIN_HZ;
+		lo_min  = UHF_LO_MIN_HZ;
+		vco_max = UHF_VCO_MAX_HZ;
+	}
+
+	if (hz >= sat_min && hz <= sat_max)
 		return 0;
-	if (hz > BAND_MAX_HZ)
+	if (hz > ch_max)
 		return 0;
 
-	if (rx ? (lo < LO_MIN_HZ || lo > VCO_MAX_HZ)
-	       : (hz < TX_MIN_HZ || hz > VCO_MAX_HZ))
+	if (rx ? (hz < IF_HZ || lo < lo_min || lo > vco_max)
+	       : (hz < tx_min || hz > vco_max))
 		return 0;
 	n = lo / PFD_HALF;
 	rem = lo % PFD_HALF;

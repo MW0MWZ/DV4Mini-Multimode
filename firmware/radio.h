@@ -17,10 +17,20 @@
 extern "C" {
 #endif
 
-/* Frequency check and R0 word: RF and receive LO (RF - 100 kHz) must both
- * be inside the internal-inductor VCO range with divide-by-2, 431-475 MHz
- * (datasheet Table 1), the channel at most 450 MHz (top of 70 cm) and
- * outside the 435-438 MHz satellite sub-band. Returns 0 if refused. */
+/* Which variant this stick is: 1 for a 2 m board, 0 for a 70 cm one, from
+ * the factory byte the vendor bootloader holds at 0x800007F0 (bit 7 set =
+ * 2 m). Cheap enough to call anywhere: one flash read. */
+int      radio_band_vhf(void);
+
+/* Frequency check and R0 word. Both the RF and the receive LO
+ * (RF - 100 kHz) must sit inside the board's VCO range, and the channel
+ * inside the amateur allocation and outside the satellite sub-band:
+ *   70 cm  receive 431.200-450.000 MHz, transmit 431.100-450.000 MHz
+ *          (internal-inductor VCO with divide-by-2, datasheet Table 1),
+ *          435-438 MHz refused; JAPAN=1 stops at 440 MHz.
+ *   2 m    receive and transmit 144.000-148.000 MHz (external-inductor
+ *          VCO), 145.800-146.000 MHz refused; JAPAN=1 stops at 146 MHz.
+ * Returns 0 if refused. */
 int      radio_r0(uint32_t hz, int rx, uint32_t *word);
 
 void     radio_init(void);                 /* pins, chip off */

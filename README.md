@@ -19,12 +19,14 @@
 </p>
 
 DV4Mini-Multimode turns the DV4mini into an MMDVM_HS-compatible hotspot
-modem that MMDVM-Host drives like any other.
+modem that MMDVM-Host drives like any other. One image covers both the
+70 cm and the 2 m stick: the firmware reads which one it is on and sets
+its band to match.
 
 | | |
 |---|---|
 | **Modes** | D-Star · DMR · YSF · P25 · NXDN · POCSAG · dPMR · M17 (experimental) |
-| **Operation** | Simplex hotspot, 70 cm |
+| **Operation** | Simplex hotspot, 70 cm or 2 m |
 | **Host** | MMDVM-Host, as an MMDVM_HS modem on `/dev/ttyACM0` |
 | **Hardware** | AT32UC3B064 + ADF7021, 14.7456 MHz TCXO |
 
@@ -39,16 +41,52 @@ modem that MMDVM-Host drives like any other.
   the interrupt counter.
 - **RSSI** reported to the host in every mode.
 - **Mode-coloured LED** with MMDVM-Host light control (`Lights`).
+- **One image for both sticks.** The DV4mini came as a 70 cm and a 2 m
+  variant. The firmware reads which one it is at start-up and sets its band
+  accordingly, so there is nothing to choose when you flash.
 - **Safe flashing.** The vendor bootloader and the stick's own calibration
   data are never touched, so you can always go back to stock.
 
-## Frequencies
+## Bands and frequencies
+
+The DV4mini shipped as a 70 cm stick and a 2 m stick. They are not
+interchangeable: the 2 m board carries the external VCO inductor the
+ADF7021 needs below its internal 862–956 MHz VCO band, and each board's
+filtering suits its own band. **The firmware works out which stick it is
+on at start-up** and applies that band's limits, so there is one image for
+both. The band it settled on appears in the version string as `VHF` or
+`UHF`.
+
+**70 cm stick**
 
 | | |
 |---|---|
 | Receive | 431.200 – 450.000 MHz |
 | Transmit | 431.100 – 450.000 MHz |
 | Refused | 435.000 – 438.000 MHz (satellite sub-band) |
+
+**2 m stick**
+
+| | |
+|---|---|
+| Receive | 144.000 – 148.000 MHz |
+| Transmit | 144.000 – 148.000 MHz |
+| Refused | 145.800 – 146.000 MHz (satellite sub-band) |
+
+**Japan (`-japan` firmware)**
+
+Japan allocates 430–440 MHz and 144–146 MHz, so that image caps both
+bands lower. It picks its stick's band the same way; only the top end
+differs.
+
+| | 70 cm stick | 2 m stick |
+|---|---|---|
+| Receive | 431.200 – 440.000 MHz | 144.000 – 146.000 MHz |
+| Transmit | 431.100 – 440.000 MHz | 144.000 – 146.000 MHz |
+| Refused | 435.000 – 438.000 MHz | 145.800 – 146.000 MHz |
+
+On 2 m the satellite sub-band takes the top of Japan's allocation, so what
+is left to use there is 144.000 – 145.800 MHz.
 
 Frequencies outside these ranges, including those reached through mode
 offsets, are refused by the modem (NAK).
@@ -58,11 +96,26 @@ on this board starts at 431 MHz. Below that, the stick's synthesiser
 wouldn't reliably lock in testing, possibly because of the board's design.
 Rather than risk an unlocked receiver or transmitter, the modem refuses
 the frequencies known to be troublesome. Receive sits 100 kHz higher than
-transmit because the receiver tunes 100 kHz below the channel.
+transmit because the receiver tunes 100 kHz below the channel. On 2 m the
+VCO has room to spare, so receive and transmit both start at 144.000 MHz.
 
-The top end is 450 MHz, the highest 70 cm frequency any country allocates
-to amateurs. **Japan:** the `-japan` firmware stops at 440 MHz instead, to
-fit the 430–440 MHz allocation there.
+The top ends are 450 MHz, the highest 70 cm frequency any country
+allocates to amateurs, and 148 MHz for 2 m, the top of the band in
+ITU Regions 2 and 3.
+
+### How the stick is identified
+
+A byte of factory data that the vendor bootloader holds at `0x800007F0`
+marks the band: bit 7 set is believed to mark a 2 m board. Reading it
+wrong cannot harm the stick — the synthesiser simply will not lock on the
+other band's frequencies.
+
+Flashing cannot disturb it. The byte is in flash page 3, inside the vendor
+bootloader's own `0x80000000`–`0x80003FFF`, which the bootloader executes
+from and therefore cannot erase. This firmware writes one flash page ever
+— page 127, to ask for the bootloader — and `dv4flash` declines to feed
+the bootloader any page below `0x80004000`. So the band survives flashing,
+reflashing and going back to stock.
 
 ## LED
 
@@ -90,8 +143,8 @@ Each [release](../../releases) has the firmware and `dv4flash` ready to run:
 
 | File | For |
 |---|---|
-| `dv4mini-multimode-<version>.fw2` | the stick |
-| `dv4mini-multimode-<version>-japan.fw2` | the stick, in Japan (up to 440 MHz) |
+| `dv4mini-multimode-<version>.fw2` | the stick, either band — it picks 70 cm or 2 m itself |
+| `dv4mini-multimode-<version>-japan.fw2` | the same, for Japan's band plan (up to 440 and 146 MHz) |
 | `dv4flash-linux-armhf` | Raspberry Pi with a 32-bit OS, including Pi-Star |
 | `dv4flash-linux-aarch64` | 64-bit ARM Linux |
 | `dv4flash-linux-x86_64` | PC Linux |
@@ -134,7 +187,8 @@ UARTSpeed=115200
 ```
 
 The stick reports itself as
-`MMDVM_HS-v1.6.5 <date> 14.7456MHz ADF7021 DV4mini FW by MW0MWZ ...`.
+`MMDVM_HS-v1.6.5 <date> 14.7456MHz ADF7021 DV4mini FW by MW0MWZ ... UHF
+GitID #<commit>`, with `VHF` in place of `UHF` on a 2 m stick.
 
 dPMR needs an MMDVM-Host with dPMR support.
 

@@ -4,7 +4,9 @@
 """Derive the ADF7021 per-mode register words from the datasheet formulas.
 
 ADF7021 datasheet Rev. D. Board: 14.7456 MHz crystal, R counter 1,
-RF divide-by-2 (UHF, internal-inductor VCO), SPI data interface.
+RF divide-by-2, SPI data interface. These words are per mode, not per
+band: the 70 cm and 2 m sticks differ only in R1's VCO, so the same
+plans serve both.
 
 Writes firmware/rf_plan.h. Every value carries its derivation, so a
 change is a change to a mode parameter or to a formula, never a guess.

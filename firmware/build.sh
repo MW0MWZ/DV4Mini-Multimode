@@ -3,9 +3,9 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # Build the DV4mini firmware image.
 #
-#   firmware/build.sh             release image
+#   firmware/build.sh             release image, 70 cm or 2 m stick alike
 #   DEBUG=1 firmware/build.sh     release + diagnostic commands (see README)
-#   JAPAN=1 firmware/build.sh     channels capped at 440 MHz (Japan's band plan)
+#   JAPAN=1 firmware/build.sh     Japan's band plan (430-440 and 144-146 MHz)
 #
 # Needs the AVR32 tool chain (see tools/README.md): avr32-gcc on PATH, or
 # AVR32_PREFIX pointing at its install prefix. If neither is found and Docker
