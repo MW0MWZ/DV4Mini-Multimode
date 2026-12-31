@@ -28,7 +28,7 @@ its band to match.
 | **Modes** | D-Star · DMR · YSF · P25 · NXDN · POCSAG · dPMR · M17 (experimental) |
 | **Operation** | Simplex hotspot, 70 cm or 2 m |
 | **Host** | MMDVM-Host, as an MMDVM_HS modem on `/dev/ttyACM0` |
-| **Hardware** | AT32UC3B064 + ADF7021, 14.7456 MHz TCXO |
+| **Hardware** | AT32UC3B064 + ADF7021 or ADF7021-N, 14.7456 MHz TCXO |
 
 ## Features
 

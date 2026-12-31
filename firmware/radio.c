@@ -14,7 +14,10 @@
  *   R1 0x021F5041  2 m: the same R counter and divider, but the external-
  *                  inductor VCO (DB25) and VCO_BIAS 3, which the datasheet
  *                  calls for below the internal VCO's range.
- *   R5 0x000024F5  IF filter divider 295 (XTAL/295 = 50 kHz), coarse cal.
+ *   R5 0x000024F5  IF filter divider 295 (XTAL/295 = 50 kHz), starts cal.
+ *   R6             IF fine calibration setup, ADF7021-N only (see
+ *                  r6_for): 0.5 kHz of 100 kHz against coarse
+ *                  calibration's 2.5 kHz, Rev. D Table 21.
  *   R9 0x100231E9  AGC auto (thresholds 30/70), mixer high linearity.
  *   R15 0x000E000F CLK mux 7 (TxRxCLK on CLKOUT): SPI mode with R0 DB28.
  * R0: UART/SPI mode, MUXOUT digital lock detect (on PA06), TR bit, LO =
@@ -23,6 +26,8 @@
  * bias 9 uA (the recommended default), deviation from dev_hz.
  *
  * Copyright (C) 2026 MW0MWZ
+ * Copyright (C) 2026 Steve Zingman N4IRS (ADF7021-N identification and
+ * its IF fine calibration tones)
  * SPDX-License-Identifier: GPL-2.0-only
  */
 #include "uc3b.h"
@@ -98,6 +103,7 @@ static uint8_t state;
 static uint32_t rx_r0;
 static uint32_t tx_r2;
 static uint32_t rx_r1, tx_r1;
+static int part_is_n = -1;          /* -1 unread, 0 ADF7021, 1 ADF7021-N */
 static uint32_t cur_bitrate;
 static uint32_t cur_r3;
 
@@ -333,6 +339,21 @@ int radio_band_vhf(void)
 #define R1_VHF         0x021F5041u
 #define R1_VCO_ADJ_HI  (3u << 23)    /* VCO_ADJUST 11: 450-470 MHz (70 cm) */
 #define R5_IF_CAL      0x000024F5u
+
+/* R6, IF fine calibration setup (Rev. D Register 6, Figure 68). Fine
+ * calibration is enabled by R6_DB4 (IF_FINE_CAL) and then started by the
+ * write to R5; R5 alone gives coarse calibration only, and a coarse pass
+ * runs before the fine one either way. The chip must not be accessed
+ * while calibration runs. DWELL is seven bits, DB27:21. */
+#define R6_FINE_CAL    (1u << 4)
+#define R6_LOWER(d)    ((uint32_t)(d) << 5)    /* IF_CAL_LOWER_TONE, DB12:5  */
+#define R6_UPPER(d)    ((uint32_t)(d) << 13)   /* IF_CAL_UPPER_TONE, DB20:13 */
+#define R6_DWELL(d)    ((uint32_t)(d) << 21)   /* IF_CAL_DWELL_TIME, DB27:21 */
+
+/* Product code in the silicon revision readback, valid before any other
+ * register is written: the ADF7021-N reads 0x211, revision 0x1
+ * (ADF7021-N Rev. B, Silicon Revision Readback). */
+#define ADF_PC_7021N   0x211u
 /* R9: automatic AGC with the mixer in enhanced linearity (datasheet
  * Table 14 "Enhanced Linearity High Gain": LNA_MODE 0, MIXER_LINEARITY
  * 1; the AGC sets LNA and filter gain). Thresholds at the defaults 30/70.
@@ -431,9 +452,42 @@ void radio_off(void)
 	state = ST_OFF;
 }
 
+/* Fine calibration setup for an ADF7021-N, or 0 for the plain ADF7021,
+ * which keeps coarse calibration alone. *wait_ms is how long the
+ * calibration then takes.
+ *
+ * Only the -N gets it. Rev. D asks for a fine calibration when
+ * OBW + 2.5 kHz > IF_FILTER_BW ("When to Use a Fine Calibration"), which
+ * the plain part's 12.5/18.75/25 kHz filters clear in every mode here.
+ * The -N's are 9/13.5/18.5 kHz (ADF7021-N Rev. B, IF Filter Settings),
+ * leaving far less room, and it tabulates its tones by bandwidth in
+ * Table 22 rather than taking the plain part's single 65.8/131.5 kHz
+ * pair. It also wants at least 800 us a tone against 500 us.
+ *
+ * Tone frequency is XTAL/(divide x 2); calibration is ten tone times of
+ * IF_CAL_DWELL_TIME/SEQ_CLK each, SEQ_CLK being 100.3 kHz from R3 -- so
+ * R3 is written before R6 and R5, as Figure 55 has it. */
+static uint32_t r6_for(const struct rf_plan *p, uint32_t *wait_ms)
+{
+	uint32_t bw;
+
+	if (part_is_n <= 0) {
+		*wait_ms = 1u;                      /* coarse alone, 200 us */
+		return 0u;
+	}
+	/* Table 22: 9 kHz 78.1/116.3, 13.5 kHz 79.4/116.3, 18.5 kHz
+	 * 78.1/119.0. These dividers land within 0.7 kHz of each. */
+	bw = (p->r4 >> 30) & 3u;                    /* IF bandwidth, R4 DB31:30 */
+	*wait_ms = 11u;                             /* 10.0 ms, over the 8.2 typ */
+	return 6u | R6_FINE_CAL
+		 | R6_LOWER(bw == 1u ? 93u : 94u)   /* 79.3 or 78.4 kHz */
+		 | R6_UPPER(bw == 2u ? 62u : 63u)   /* 118.9 or 117.0 kHz */
+		 | R6_DWELL(100u);                  /* 997 us a tone, over 800 */
+}
+
 int radio_rx(const struct rf_plan *p, uint32_t rx_hz)
 {
-	uint32_t r0;
+	uint32_t r0, r6, cal_ms;
 
 	if (!radio_r0(rx_hz, 1, &r0))
 		return 0;
@@ -444,12 +498,18 @@ int radio_rx(const struct rf_plan *p, uint32_t rx_hz)
 	delay_ms(1);
 	adf_ce(1);                          /* regulator ready, 10 us */
 	delay_ms(1);                        /* crystal settling, 1 ms */
+	if (part_is_n < 0)                  /* valid before any other write */
+		part_is_n = (adf_readback(ADF_RB_SILICON) >> 4)
+			    == ADF_PC_7021N;
 	rx_r1 = r1_for(rx_hz - IF_HZ);
 	adf_write(rx_r1);                   /* VCO on */
 	delay_ms(1);                        /* VCO settling, 0.7 ms */
 	adf_write(p->r3);                   /* Tx/Rx clocks */
-	adf_write(R5_IF_CAL);               /* coarse IF filter calibration */
-	delay_ms(1);                        /* 0.2 ms */
+	r6 = r6_for(p, &cal_ms);
+	if (r6)
+		adf_write(r6);              /* fine calibration setup (-N) */
+	adf_write(R5_IF_CAL);               /* starts the calibration */
+	delay_ms(cal_ms);                   /* no chip access until it ends */
 	adf_write(R9_AGC);
 	adf_write(p->r13);
 	adf_write(R15_SPI);
