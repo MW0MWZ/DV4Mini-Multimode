@@ -152,8 +152,8 @@ def plan(m):
     return out
 
 
-# Receive words measured on the stick in place of the formulas: stock
-# V01.77's DMR set (flash table 0x8000CB84; RX_INVERT 00 kept, as Table 18).
+# Receive words measured on the stick in place of the formulas: the DMR
+# set stock V01.77 uses (RX_INVERT 00 kept, as Table 18).
 # 2026-12-11, stock PLL (R1 0x00575041), 5 W at 18 in, live overs:
 #   formulas (IF 12.5 kHz, post 8 kHz, K 32, slicer 49): ~ -90 dBm, ~1-6 %
 #   this set (IF 25 kHz, post 23.7 kHz, K 36, slicer 51): -66 dBm, 0.6 %

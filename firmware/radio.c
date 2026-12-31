@@ -8,7 +8,7 @@
  * Fixed words, ADF7021 datasheet Rev. D:
  *   R1 0x00575041  70 cm: R counter 4 (PFD 3.6864 MHz), CP 1.5 mA, XOSC
  *                  on, internal-inductor VCO, VCO_BIAS 10, RF divide-by-2:
- *                  what stock V01.77 writes at runtime (and MMDVM_HS).
+ *                  what MMDVM_HS uses as well.
  *                  The board's loop filter is sized for it: R 1 with
  *                  2.1 mA cost 18 dB of received signal.
  *   R1 0x021F5041  2 m: the same R counter and divider, but the external-
@@ -240,7 +240,7 @@ static int sw_r0(uint32_t word, int to_tx)
 /* ---------------------------------------------------------------- ADF */
 
 #define XTAL_HZ        14745600u
-#define PFD_HALF       (XTAL_HZ / 8u)   /* stock: R = 4, PFD 3.6864 MHz, RF/2 */
+#define PFD_HALF       (XTAL_HZ / 8u)   /* R = 4, PFD 3.6864 MHz, RF/2 */
 #define IF_HZ          100000u
 
 /* ----------------------------------------------------------- 70 cm */
@@ -326,7 +326,7 @@ int radio_band_vhf(void)
 #define R0_RX          (1u << 27)
 #define R0_MUX_LOCK    (2u << 29)
 
-#define R1_UHF         0x00575041u   /* stock V01.77 / MMDVM_HS: R 4, CP 1.5 mA, VCO_BIAS 10 */
+#define R1_UHF         0x00575041u   /* MMDVM_HS: R 4, CP 1.5 mA, VCO_BIAS 10 */
 /* The 2 m board's VCO: the same R counter, charge pump and RF divider as
  * 70 cm, with the external-inductor VCO (DB25) and VCO_BIAS 3, which the
  * datasheet gives for an external inductor. VCO_ADJUST stays at 00. */
