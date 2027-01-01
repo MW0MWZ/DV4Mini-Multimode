@@ -15,6 +15,7 @@
 /* R7 readback selections (datasheet Register 7, Figure 57). */
 #define ADF_RB_AFC        0x107u    /* AFC word, valid while receiving FSK */
 #define ADF_RB_RSSI       0x147u    /* ADC mode 00: RSSI */
+#define ADF_RB_FILTER_CAL 0x187u    /* IF filter calibration result */
 #define ADF_RB_SILICON    0x1C7u    /* silicon revision, valid after power-up */
 
 void     adf_pins_init(void);       /* all outputs low, CE low (chip off) */

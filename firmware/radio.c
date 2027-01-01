@@ -467,27 +467,66 @@ void radio_off(void)
  * Tone frequency is XTAL/(divide x 2); calibration is ten tone times of
  * IF_CAL_DWELL_TIME/SEQ_CLK each, SEQ_CLK being 100.3 kHz from R3 -- so
  * R3 is written before R6 and R5, as Figure 55 has it. */
-static uint32_t r6_for(const struct rf_plan *p, uint32_t *wait_ms)
+/* The -N's IF filters are 9/13.5/18.5 kHz where the plain part's are
+ * 12.5/18.75/25, so the same R4 code gives a narrower filter than the plans
+ * were measured against. Carson's rule puts M17 at 9.6 kHz occupied, wider
+ * than the 9 kHz filter its code selects, and D-Star, P25 and the low-
+ * deviation YSF inside it only until the coarse calibration's 2.5 kHz is
+ * added. So raise the code until the filter clears the signal plus that
+ * 2.5 kHz, which is the test Table 21 sets for needing a fine calibration.
+ *
+ * Deviation and bit rate come from the plan, so retuning a mode or adding
+ * one carries the choice with it. NXDN stays on 9 kHz: it occupies 4.5 kHz,
+ * and the narrower filter rejects more of the adjacent channel. */
+static uint32_t r4_for_n(const struct rf_plan *p)
+{
+	static const uint8_t bw[3] = { 90u, 135u, 185u };   /* x 100 Hz */
+	uint32_t code = (p->r4 >> 30) & 3u;                 /* R4 DB31:30 */
+	uint32_t peak, fm, need;
+
+	peak = p->four ? (uint32_t)p->dev_hz * 3u : p->dev_hz;  /* outer symbol */
+	fm   = p->four ? p->bitrate / 4u : p->bitrate / 2u;     /* half the baud */
+	need = (2u * (peak + fm) + 2500u + 99u) / 100u;
+	while (code < 2u && need > bw[code])
+		code++;
+	return (p->r4 & ~0xC0000000u) | (code << 30);
+}
+
+static uint32_t r6_for(uint32_t r4, uint32_t *wait_ms)
 {
 	uint32_t bw;
 
 	if (part_is_n <= 0) {
-		*wait_ms = 1u;                      /* coarse alone, 200 us */
+		*wait_ms = 2u;                      /* >= 1 ms, coarse is 200 us */
 		return 0u;
 	}
-	/* Table 22: 9 kHz 78.1/116.3, 13.5 kHz 79.4/116.3, 18.5 kHz
-	 * 78.1/119.0. These dividers land within 0.7 kHz of each. */
-	bw = (p->r4 >> 30) & 3u;                    /* IF bandwidth, R4 DB31:30 */
-	*wait_ms = 11u;                             /* 10.0 ms, over the 8.2 typ */
+	bw = (r4 >> 30) & 3u;                       /* IF bandwidth, R4 DB31:30 */
+	/* Only the narrowest filter needs the fine pass. The coarse pass
+	 * leaves up to 2.5 kHz of centre error, better than a quarter of a
+	 * 9 kHz passband but a much smaller share of 13.5 or 18.5 kHz, and a
+	 * filter trimmed that finely holds a carrier offset less well. The
+	 * NXDN plan is the only one at 9 kHz, and dPMR shares it, so those
+	 * two modes take the fine pass and the rest take the coarse one. */
+	if (bw != 0u) {
+		*wait_ms = 2u;                      /* >= 1 ms, coarse is 200 us */
+		return 0u;
+	}
+	/* Table 22 asks for 78.1 and 116.3 kHz at 9 kHz. The tone is the
+	 * sequencer clock over twice the divider, so these are the nearest
+	 * the 14.7456 MHz crystal reaches. */
+	/* The datasheet gives 8.2 ms typical, but the part signals the pass
+	 * complete at 10 ms. delay_ms() only guarantees ms - 1, so 12 leaves
+	 * a millisecond in hand. Nothing may touch the chip until it ends. */
+	*wait_ms = 12u;                             /* >= 11 ms, measured 10 */
 	return 6u | R6_FINE_CAL
-		 | R6_LOWER(bw == 1u ? 93u : 94u)   /* 79.3 or 78.4 kHz */
-		 | R6_UPPER(bw == 2u ? 62u : 63u)   /* 118.9 or 117.0 kHz */
+		 | R6_LOWER(94u)                    /* 78.4 kHz */
+		 | R6_UPPER(63u)                    /* 117.0 kHz */
 		 | R6_DWELL(100u);                  /* 997 us a tone, over 800 */
 }
 
 int radio_rx(const struct rf_plan *p, uint32_t rx_hz)
 {
-	uint32_t r0, r6, cal_ms;
+	uint32_t r0, r4, r6, cal_ms;
 
 	if (!radio_r0(rx_hz, 1, &r0))
 		return 0;
@@ -505,7 +544,14 @@ int radio_rx(const struct rf_plan *p, uint32_t rx_hz)
 	adf_write(rx_r1);                   /* VCO on */
 	delay_ms(1);                        /* VCO settling, 0.7 ms */
 	adf_write(p->r3);                   /* Tx/Rx clocks */
-	r6 = r6_for(p, &cal_ms);
+	r4 = part_is_n > 0 ? r4_for_n(p) : p->r4;
+	/* The IF bandwidth has to be set before the filter is calibrated: the
+	 * calibration tones are chosen per bandwidth (Table 22), so calibrating
+	 * at one bandwidth and receiving at another trims the wrong filter.
+	 * R4 is written again below, where the receive sequence puts it, so the
+	 * demodulator still starts after the PLL. */
+	adf_write(r4);
+	r6 = r6_for(r4, &cal_ms);
 	if (r6)
 		adf_write(r6);              /* fine calibration setup (-N) */
 	adf_write(R5_IF_CAL);               /* starts the calibration */
@@ -515,7 +561,7 @@ int radio_rx(const struct rf_plan *p, uint32_t rx_hz)
 	adf_write(R15_SPI);
 	adf_write(r0);                      /* PLL on, receive */
 	delay_ms(1);                        /* PLL settling, 40 us */
-	adf_write(p->r4);                   /* demodulator on */
+	adf_write(r4);                      /* demodulator on */
 	/* AFC per mode: never for 4FSK (user's rule; the plans already
 	 * have it off, this makes sure). */
 	adf_write(p->four ? p->r10 & ~R10_AFC_ENABLE : p->r10);

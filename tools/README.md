@@ -67,6 +67,7 @@ before you build.
 | `DEBUG=1` | Adds the diagnostic commands (`0xF1` board state, `0xF2` Rx/Tx switch timing) |
 | `JAPAN=1` | Japan's band plan: 70 cm capped at 440 MHz, 2 m at 146 MHz; the version string says `Japan` |
 | `BUILD_DATE=YYYYMMDD`, `GIT_ID=abc1234` | Reproduce an earlier image byte for byte |
+| `DV4MINI_VERSION=1.6.6` | The version the firmware reports; CI sets it from the release tag |
 
 ## 3. dv4flash
 

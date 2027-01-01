@@ -321,12 +321,13 @@ static uint8_t freq(const uint8_t*p,uint8_t n){
  transportFreqSet();   // clears per-mode offsets: a SET_OFFSETS follows
  if(n>=10)rfPower=p[9];
  // POCSAG frequency in bytes 10-13, else the TX frequency (MMDVM_HS). One
- // the DVMEGA cannot tune only disables POCSAG, so the voice modes still work.
+ // the stick cannot tune only disables POCSAG, so the voice modes still work.
  pocHz=n>=14?le(p+10):txHz;
  if(!uhfReg0(pocHz,false,pocReg)){
-  // Only settings that work: an untunable POCSAG frequency is refused, as
-  // MMDVM_HS does, not quietly disabled.
-  pocReg=0;return 4;
+  // Disable POCSAG alone, not the whole SET_FREQ: MMDVM-Host sends a fixed
+  // 433 MHz whenever POCSAG is off, which a 2 m stick cannot tune, and a NAK
+  // here stops the host from starting.
+  pocReg=0;
  }
  return 0;}
 static uint8_t modeFor(uint8_t c){switch(c){case 0x10:case 0x11:case 0x13:return 1;case 0x18:case 0x1a:return 2;case 0x20:return 3;case 0x30:case 0x31:return 4;case 0x40:return 5;case 0x45:case 0x46:case 0x47:case 0x49:return 7;case 0x50:return 6;case 0x35:case 0x36:case 0x38:return 8;default:return 0;}}

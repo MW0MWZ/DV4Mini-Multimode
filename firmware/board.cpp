@@ -128,7 +128,7 @@ bool boardBandVhf()
  * description): an RX and a TX offset in Hz per mode, added to SET_FREQ's
  * frequencies while that mode is on. Six pairs of signed 16-bit LE, RX
  * then TX: D-Star, DMR, YSF, P25, NXDN, M17, and optionally a seventh for
- * dPMR (kept as it was when only six are sent, as MMDVM_HS). Each at most 10 kHz. Kept until the next SET_OFFSETS. */
+ * dPMR. Each at most 10 kHz. Kept until the next SET_OFFSETS. */
 #define OFFSET_MAX 10000
 static int16_t off_rx[9], off_tx[9];         /* by mode id, 1-8 */
 static uint8_t off_gen;
@@ -148,6 +148,18 @@ uint8_t transportSetOffsets(const uint8_t* p, uint8_t n)
 		if (rx[i] > OFFSET_MAX || rx[i] < -OFFSET_MAX ||
 		    tx[i] > OFFSET_MAX || tx[i] < -OFFSET_MAX)
 			return 4;
+	}
+	/* dPMR runs on NXDN's plan: the same demodulator, deviation, filter
+	 * and slicer, so the same correction. These offsets answer for the
+	 * stick's own error, not the mode's, so there is nothing for the two
+	 * to disagree about. A six-pair host does not carry dPMR's, which
+	 * left it at zero, receiving uncorrected while every other mode was
+	 * put right; it now follows NXDN. A host that sends the seventh
+	 * pair still has the last word. */
+	if (pairs == 6u) {
+		rx[6] = rx[4];
+		tx[6] = tx[4];
+		pairs = 7u;
 	}
 	/* Every mode's shifted channel must be tunable (range, satellite
 	 * sub-band), or the whole set is refused. */

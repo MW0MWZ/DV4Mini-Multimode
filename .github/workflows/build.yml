@@ -94,6 +94,10 @@ jobs:
         run: |
           # The commit date, not today's: the same commit gives the same image.
           export BUILD_DATE=$(git log -1 --format=%cd --date=format:%Y%m%d)
+          # On a tag the firmware reports that version, without the leading v.
+          case "$GITHUB_REF" in
+          refs/tags/v*) export DV4MINI_VERSION=${GITHUB_REF_NAME#v} ;;
+          esac
           firmware/build.sh
           mkdir -p out
           cp firmware/build/dv4mini-multimode.fw2 out/
@@ -103,7 +107,7 @@ jobs:
           cp firmware/build/dv4mini-multimode.fw2 out/dv4mini-multimode-japan.fw2
       - uses: actions/upload-artifact@v7
         with:
-          retention-days: 7
+          retention-days: 3
           name: firmware
           path: out/
 
@@ -141,7 +145,7 @@ jobs:
           ! grep -q '^FAIL' test.log
       - uses: actions/upload-artifact@v7
         with:
-          retention-days: 7
+          retention-days: 3
           name: dv4flash-linux-${{ matrix.arch }}
           path: tools/build/dv4flash-linux-${{ matrix.arch }}
 
@@ -168,7 +172,7 @@ jobs:
           grep -q 'no DV4mini found' id.log
       - uses: actions/upload-artifact@v7
         with:
-          retention-days: 7
+          retention-days: 3
           name: dv4flash-windows-x86_64
           path: tools/build/dv4flash-windows-x86_64.exe
 
@@ -179,6 +183,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      # First: checkout clears the workspace, and the notes come from
+      # CHANGELOG.md.
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: CHANGELOG.md
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v8
         with:
           path: art
@@ -199,6 +209,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Notes: the newest CHANGELOG section, whatever it is headed.
+          awk '/^## /{if(n++)exit;next} n' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo 'See CHANGELOG.md.' > notes.md
+          # A hyphen in the tag (v1.6.6-rc1) marks a pre-release.
+          case "$GITHUB_REF_NAME" in *-*) pre=--prerelease ;; *) pre= ;; esac
           gh release create "$GITHUB_REF_NAME" rel/* \
             --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" \
-            --generate-notes
+            --notes-file notes.md $pre

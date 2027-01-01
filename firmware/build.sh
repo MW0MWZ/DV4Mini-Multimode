@@ -23,6 +23,8 @@ GIT_ID=${GIT_ID:-$(git rev-parse --short=7 HEAD 2>/dev/null || echo 0000000)}
 DEBUG=${DEBUG:-0}
 JAPAN=${JAPAN:-0}
 IMAGE=dv4-avr32:4.4.7
+# The version the firmware reports. CI sets it from the release tag.
+DV4MINI_VERSION=${DV4MINI_VERSION:-1.6.6}
 
 [ -n "${AVR32_PREFIX:-}" ] && PATH="$AVR32_PREFIX/bin:$PATH"
 
@@ -32,7 +34,8 @@ if ! command -v avr32-gcc >/dev/null 2>&1; then
 		echo "avr32-gcc not found: building in Docker image $IMAGE"
 		exec docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/w" -w /w \
 			-e IN_DOCKER=1 -e BUILD_DATE="$BUILD_DATE" -e GIT_ID="$GIT_ID" \
-			-e DEBUG="$DEBUG" -e JAPAN="$JAPAN" "$IMAGE" sh ./build.sh
+			-e DEBUG="$DEBUG" -e JAPAN="$JAPAN" \
+			-e DV4MINI_VERSION="$DV4MINI_VERSION" "$IMAGE" sh ./build.sh
 	fi
 	echo "avr32-gcc not found: build the tool chain first (tools/README.md)" >&2
 	exit 1
@@ -50,8 +53,8 @@ DEFS="-DDV4MINI"
 
 rm -rf build
 mkdir -p build/modem
-printf '#define BUILD_DATE "%s"\n#define GIT_ID "%s"\n#define GITDATE BUILD_DATE\n#define GITVERSION GIT_ID\n#define DV4MINI_VERSION "1.6.5"\n' \
-	"$BUILD_DATE" "$GIT_ID" > build/version.h
+printf '#define BUILD_DATE "%s"\n#define GIT_ID "%s"\n#define GITDATE BUILD_DATE\n#define GITVERSION GIT_ID\n#define DV4MINI_VERSION "%s"\n' \
+	"$BUILD_DATE" "$GIT_ID" "$DV4MINI_VERSION" > build/version.h
 
 COMMON="-mpart=uc3b064 -Os -fno-strict-aliasing -ffunction-sections -fdata-sections -include build/version.h -Wall -Wextra $DEFS"
 
