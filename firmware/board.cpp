@@ -22,14 +22,18 @@ extern "C" {
 
 static uint8_t out_buf[512];
 static uint16_t out_len;
-static uint32_t out_drops;
+#ifdef DV4MINI_DEBUG
+static uint32_t out_drops;     /* dropped host bytes, for DIAG */
+#endif
 
 void modemOutput(uint8_t b)
 {
 	if (out_len < sizeof(out_buf))
 		out_buf[out_len++] = b;
+#ifdef DV4MINI_DEBUG
 	else
 		out_drops++;
+#endif
 }
 
 /* Frames are only ever complete here: everything one call produced. */
@@ -39,8 +43,10 @@ static void out_flush(void)
 		return;
 	if (usb_tx_space() >= out_len)
 		usb_write(out_buf, out_len);
+#ifdef DV4MINI_DEBUG
 	else
 		out_drops += out_len;
+#endif
 	out_len = 0;
 }
 
@@ -50,7 +56,9 @@ static void out_flush(void)
 #define HOST_TIMEOUT_MS 2000u
 static uint32_t host_since;
 static bool host_live;
+#ifdef DV4MINI_DEBUG
 static uint16_t host_losses;   /* leases that ran out, for DIAG */
+#endif
 
 void transportStatusPoll()
 {
@@ -196,7 +204,7 @@ static uint8_t tuned_mode;
 static const struct rf_plan *plan;
 static struct rf_plan pocsag_plan = {
 	RF_POCSAG_R3, 0x00000004u, 0x0000000Au, 0x0000000Du,
-	RF_POCSAG_BITRATE, RF_POCSAG_DEV_HZ, 0, RF_POCSAG_TFD, 0
+	RF_POCSAG_BITRATE, RF_POCSAG_DEV_HZ, 0, 0
 };
 
 static const struct rf_plan *plan_for(uint8_t mode, bool lowYSF)
@@ -247,7 +255,23 @@ static void tx_service(uint32_t now)
 	switch (txs) {
 	case TXS_IDLE:
 		/* The protocol classes have queued a burst (preamble first). */
-		if (!plan || radio_tx_count() == 0u)
+		if (!plan) {
+			/* Nothing is tuned, so the burst cannot go out and
+			 * nothing will take it off the ring. Drop it rather
+			 * than keep it: transportBusy() counts queued bytes,
+			 * so bytes that can never be sent would hold the modem
+			 * busy for good, and the host's way back to idle runs
+			 * through transportBusy() going false. The protocol
+			 * class is left to finish into the same void, which
+			 * takes one burst and then stops offering. */
+			if (radio_tx_count() != 0u) {
+				radio_tx_flush();
+				tx_nbits = 0;
+				tx_acc = 0;
+			}
+			return;
+		}
+		if (radio_tx_count() == 0u)
 			return;
 		if (!radio_tx_start((uint32_t)((int32_t)modemTxHz() +
 					       off_tx[tuned_mode < 9u ? tuned_mode : 0u]),
@@ -387,11 +411,13 @@ static bool parse_active;
 static uint32_t afc_next;
 static uint8_t afc_idle_lvl = 0x7F;
 static uint8_t afc_idle_gain = 0xFF;
+#ifdef DV4MINI_DEBUG
 static bool afc_in_over;
 static int32_t afc_sum;          /* readback - nominal, in steps */
 static uint32_t afc_n, afc_all;
 static int32_t last_afc_hz;
 static uint32_t last_afc_n, last_afc_all;
+#endif
 
 static uint16_t rssi_minus_dbm(uint16_t rb);
 
@@ -421,7 +447,10 @@ uint16_t transportRssi(void)
 static void afc_poll(uint32_t now)
 {
 	uint16_t afc, rssi;
-	uint32_t demod = radio_demod_hz(), nominal;
+	uint32_t demod = radio_demod_hz();
+#ifdef DV4MINI_DEBUG
+	uint32_t nominal;
+#endif
 	bool dec = modemDecoded();
 
 	if (txs != TXS_IDLE || !plan || !demod || modemCalState())
@@ -432,8 +461,11 @@ static void afc_poll(uint32_t now)
 	if (!radio_readbacks(&afc, &rssi))
 		return;
 	rssi_last = rssi_minus_dbm(rssi);
+#ifdef DV4MINI_DEBUG
 	nominal = (uint32_t)((100000ull << 18) / demod);
+#endif
 	if (!dec) {
+#ifdef DV4MINI_DEBUG
 		if (afc_in_over) {
 			last_afc_n = afc_n;
 			last_afc_all = afc_all;
@@ -441,10 +473,12 @@ static void afc_poll(uint32_t now)
 					afc_n) >> 18) : 0;
 			afc_in_over = false;
 		}
+#endif
 		afc_idle_lvl = (uint8_t)(rssi & 0x7Fu);
 		afc_idle_gain = (uint8_t)((rssi >> 7) & 0xFu);
 		return;
 	}
+#ifdef DV4MINI_DEBUG
 	if (!afc_in_over) {
 		afc_in_over = true;
 		afc_sum = 0;
@@ -458,6 +492,7 @@ static void afc_poll(uint32_t now)
 		afc_sum += (int32_t)afc - (int32_t)nominal;
 		afc_n++;
 	}
+#endif
 }
 
 #ifdef DV4MINI_DEBUG
@@ -562,9 +597,9 @@ static void cal_poll(uint32_t now)
 
 /* ------------------------------------------------- diagnostics (debug) */
 
-static uint32_t reset_cause;
-
 #ifdef DV4MINI_DEBUG
+
+static uint32_t reset_cause;
 
 static uint32_t put_str(uint8_t *b, uint32_t n, const char *s)
 {
@@ -684,7 +719,11 @@ void transportDiagnostics2()
 
 extern "C" void board_init(uint32_t rcause)
 {
+#ifdef DV4MINI_DEBUG
 	reset_cause = rcause;
+#else
+	(void)rcause;
+#endif
 	radio_init();
 }
 
@@ -695,7 +734,9 @@ extern "C" void board_poll(void)
 
 	if (host_live && now - host_since >= HOST_TIMEOUT_MS) {
 		host_live = false;
+#ifdef DV4MINI_DEBUG
 		host_losses++;
+#endif
 		if (txs != TXS_IDLE)
 			tx_end();
 		modemHostLost();

@@ -51,6 +51,7 @@ int      radio_rx_get(void);               /* -1 if none */
 uint32_t radio_tx_space(void);             /* bytes free */
 uint32_t radio_tx_count(void);             /* bytes queued */
 void     radio_tx_put(uint8_t b);
+void     radio_tx_flush(void);             /* drop what is queued */
 
 /* Received bytes and SPI overruns so far (MMDVMCal interrupt counter). */
 void     radio_counts(uint32_t *rx_bytes, uint32_t *overruns);

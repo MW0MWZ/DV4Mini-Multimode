@@ -146,7 +146,7 @@ def plan(m):
     n.append('TX: TFD = round(%d / %.2f) = %d (%.1f Hz)'
              % (inner, DEV_STEP, tfd, tfd * DEV_STEP))
     out.update(dev=inner, four=1 if kind == '4fsk' else 0)
-    out.update(r3=r3(dem, cdr), r4=r4, r10=r10, r13=r13, tfd=tfd,
+    out.update(r3=r3(dem, cdr), r4=r4, r10=r10, r13=r13,
                txmod=MOD_CODE[txmod], bitrate=rate * (2 if kind == '4fsk'
                                                      else 1))
     return out
@@ -189,7 +189,6 @@ def main():
           '\tuint16_t bitrate;     /* bit/s on the SPI data clock */\n'
           '\tuint16_t dev_hz;      /* inner (2FSK: full) TX deviation, Hz */\n'
           '\tuint8_t  four;        /* 4FSK: ADF7021 Gray map = NOT(standard) */\n'
-          '\tuint8_t  tfd;         /* R2 TX_FREQUENCY_DEVIATION */\n'
           '\tuint8_t  txmod;       /* R2 MODULATION_SCHEME */\n};\n')
     print('#define RF_PLAN_COUNT %d\n' % len(plans))
     for p in plans:
@@ -200,9 +199,9 @@ def main():
         for line in p['notes']:
             print('\t *   %s' % line)
         print('\t */')
-        print('\t{ 0x%08XUL, 0x%08XUL, 0x%08XUL, 0x%08XUL, %d, %d, %d, %d, %d },'
+        print('\t{ 0x%08XUL, 0x%08XUL, 0x%08XUL, 0x%08XUL, %d, %d, %d, %d },'
               % (p['r3'], p['r4'], p['r10'], p['r13'], p['bitrate'],
-                 p['dev'], p['four'], p['tfd'], p['txmod']))
+                 p['dev'], p['four'], p['txmod']))
     print('};\n')
     name, mid, rate, dev, src = POCSAG
     tfd = round(dev / DEV_STEP)
@@ -213,10 +212,8 @@ def main():
     print('/*   R3: DEMOD_CLK = XTAL/%d, CDR_CLK = /%d = %.1f kHz (32 x %d) */'
           % (dem, cdr, demod / cdr / 1e3, rate))
     print('#define RF_POCSAG_R3 0x%08XUL' % r3(dem, cdr))
-    print('#define RF_POCSAG_DEV_HZ %d\n#define RF_POCSAG_TFD %d\n'
-          '#define RF_POCSAG_BITRATE %d' % (dev, tfd, rate))
-    print('#define RF_DEV_STEP_MHZ %d   /* R2 deviation step, mHz */'
-          % round(DEV_STEP * 1000))
+    print('#define RF_POCSAG_DEV_HZ %d\n#define RF_POCSAG_BITRATE %d'
+          % (dev, rate))
     print('\n#endif')
 
 

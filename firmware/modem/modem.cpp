@@ -323,7 +323,18 @@ static uint8_t freq(const uint8_t*p,uint8_t n){
  // POCSAG frequency in bytes 10-13, else the TX frequency (MMDVM_HS). One
  // the stick cannot tune only disables POCSAG, so the voice modes still work.
  pocHz=n>=14?le(p+10):txHz;
- if(!uhfReg0(pocHz,false,pocReg)){
+ // POCSAG only ever transmits: the host has a POCSAG transmit queue and no
+ // receive path for it at all. The receiver is still brought up on pocHz,
+ // because that is what loads the mode's plan - bit rate, deviation, filter -
+ // before a transmission, so the frequency has to be tunable as a receive
+ // channel as well as a transmit one. Those limits differ: the LO sits an IF
+ // below the channel, so receive starts 100 kHz above where transmit does.
+ // Checking the transmit limit alone let a frequency in between be accepted
+ // and then fail to tune, leaving mode 6 with no plan. Mode 6 takes no
+ // offset (transportSetOffsets has no slot for it), so the frequency checked
+ // here is exactly the one that gets tuned.
+ uint32_t pocRx;
+ if(!uhfReg0(pocHz,false,pocReg)||!uhfReg0(pocHz,true,pocRx)){
   // Disable POCSAG alone, not the whole SET_FREQ: MMDVM-Host sends a fixed
   // 433 MHz whenever POCSAG is off, which a 2 m stick cannot tune, and a NAK
   // here stops the host from starting.

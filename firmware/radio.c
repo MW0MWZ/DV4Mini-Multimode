@@ -684,6 +684,18 @@ void radio_tx_put(uint8_t b)
 	tx_head = n;
 }
 
+/* Throw away whatever is queued for transmit. For the caller that has
+ * found it can never send it: the SPI interrupt is the ring's consumer
+ * and does not run while the transmitter is stopped, so the indices are
+ * the main loop's alone, but they are reset with interrupts off for the
+ * same reason ring_reset() does it. */
+void radio_tx_flush(void)
+{
+	cpu_irq_disable();
+	tx_head = tx_tail = 0;
+	cpu_irq_enable();
+}
+
 #ifdef DV4MINI_DEBUG
 /* Diagnostic: CLKOUT edges now, from the main loop (interrupts on). */
 static void clk_sample(uint32_t *e, uint32_t n)

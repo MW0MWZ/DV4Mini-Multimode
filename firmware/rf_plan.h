@@ -13,7 +13,6 @@ struct rf_plan {
 	uint16_t bitrate;     /* bit/s on the SPI data clock */
 	uint16_t dev_hz;      /* inner (2FSK: full) TX deviation, Hz */
 	uint8_t  four;        /* 4FSK: ADF7021 Gray map = NOT(standard) */
-	uint8_t  tfd;         /* R2 TX_FREQUENCY_DEVIATION */
 	uint8_t  txmod;       /* R2 MODULATION_SCHEME */
 };
 
@@ -38,7 +37,7 @@ static const struct rf_plan rf_plans[RF_PLAN_COUNT] = {
 	 *   AFC on: scaling 569, KI 11, KP 4, range 20 (+-5 kHz)
 	 *   TX: TFD = round(1200 / 28.12) = 43 (1209.4 Hz)
 	 */
-	{ 0x2A4C4193UL, 0x00A7F894UL, 0x1496473AUL, 0x0000000DUL, 4800, 1200, 0, 43, 1 },
+	{ 0x2A4C4193UL, 0x00A7F894UL, 0x1496473AUL, 0x0000000DUL, 4800, 1200, 0, 1 },
 	/* DMR (mode 2): ETSI TS 102 361-1: +-648/+-1944 Hz
 	 *   4FSK: K = Round4FSK(100k/(4x648) = 38.58) = 32
 	 *   Table 18: K even -> DB7 0, DB8:9 0
@@ -51,7 +50,7 @@ static const struct rf_plan rf_plans[RF_PLAN_COUNT] = {
 	 *   TX: TFD = round(648 / 28.12) = 23 (646.9 Hz)
 	 *   MEASURED: stock V01.77 DMR receive set (rfplan.py MEASURED): IF 25 kHz, DEMOD_CLK XTAL/3, post 23.7 kHz; K 32 (Round4FSK, stock 36), DISCRIMINATOR_BW 393, slicer 49 (78 x 1944 x 32 / 100k)
 	 */
-	{ 0x364C80D3UL, 0x81F62434UL, 0x0096472AUL, 0x0000031DUL, 9600, 648, 1, 23, 7 },
+	{ 0x364C80D3UL, 0x81F62434UL, 0x0096472AUL, 0x0000031DUL, 9600, 648, 1, 7 },
 	/* YSF (mode 3): C4FM 12.5 kHz: +-900/+-2700 Hz
 	 *   4FSK: K = Round4FSK(100k/(4x900) = 27.78) = 28
 	 *   Table 18: K even -> DB7 0, DB8:9 0
@@ -63,7 +62,7 @@ static const struct rf_plan rf_plans[RF_PLAN_COUNT] = {
 	 *   AFC off (offset calibrated by the host)
 	 *   TX: TFD = round(900 / 28.12) = 32 (900.0 Hz)
 	 */
-	{ 0x2A4CC093UL, 0x40781034UL, 0x0096472AUL, 0x000003BDUL, 9600, 900, 1, 32, 7 },
+	{ 0x2A4CC093UL, 0x40781034UL, 0x0096472AUL, 0x000003BDUL, 9600, 900, 1, 7 },
 	/* P25 (mode 4): TIA-102.BAAA C4FM: +-600/+-1800 Hz
 	 *   4FSK: K = Round4FSK(100k/(4x600) = 41.67) = 32
 	 *   Table 18: K even -> DB7 0, DB8:9 0
@@ -75,7 +74,7 @@ static const struct rf_plan rf_plans[RF_PLAN_COUNT] = {
 	 *   AFC off (offset calibrated by the host)
 	 *   TX: TFD = round(600 / 28.12) = 21 (590.6 Hz)
 	 */
-	{ 0x2A4CC093UL, 0x00793834UL, 0x0096472AUL, 0x000002DDUL, 9600, 600, 1, 21, 7 },
+	{ 0x2A4CC093UL, 0x00793834UL, 0x0096472AUL, 0x000002DDUL, 9600, 600, 1, 7 },
 	/* NXDN (mode 5): NXDN 4800 bit/s (2400 symbol/s): +-350/+-1050 Hz
 	 *   4FSK: K = Round4FSK(100k/(4x350) = 71.43) = 32
 	 *   Table 18: K even -> DB7 0, DB8:9 0
@@ -87,7 +86,7 @@ static const struct rf_plan rf_plans[RF_PLAN_COUNT] = {
 	 *   AFC off (offset calibrated by the host)
 	 *   TX: TFD = round(350 / 28.12) = 12 (337.5 Hz)
 	 */
-	{ 0x2A4D8093UL, 0x00493834UL, 0x0096472AUL, 0x000001ADUL, 4800, 350, 1, 12, 7 },
+	{ 0x2A4D8093UL, 0x00493834UL, 0x0096472AUL, 0x000001ADUL, 4800, 350, 1, 7 },
 	/* M17 (mode 7): M17 spec: 4800 symbol/s, +-800/+-2400 Hz
 	 *   4FSK: K = Round4FSK(100k/(4x800) = 31.25) = 31
 	 *   Table 18: K odd -> DB7 1, DB8:9 0
@@ -99,7 +98,7 @@ static const struct rf_plan rf_plans[RF_PLAN_COUNT] = {
 	 *   AFC off (offset calibrated by the host)
 	 *   TX: TFD = round(800 / 28.12) = 28 (787.5 Hz)
 	 */
-	{ 0x2A4CC093UL, 0x0078ECB4UL, 0x0096472AUL, 0x000003ADUL, 9600, 800, 1, 28, 7 },
+	{ 0x2A4CC093UL, 0x0078ECB4UL, 0x0096472AUL, 0x000003ADUL, 9600, 800, 1, 7 },
 	/* YSF_LOW (mode 8): YSF low-deviation option: half the C4FM deviation
 	 *   4FSK: K = Round4FSK(100k/(4x450) = 55.56) = 32
 	 *   Table 18: K even -> DB7 0, DB8:9 0
@@ -111,7 +110,7 @@ static const struct rf_plan rf_plans[RF_PLAN_COUNT] = {
 	 *   AFC off (offset calibrated by the host)
 	 *   TX: TFD = round(450 / 28.12) = 16 (450.0 Hz)
 	 */
-	{ 0x2A4CC093UL, 0x00793834UL, 0x0096472AUL, 0x0000022DUL, 9600, 450, 1, 16, 7 },
+	{ 0x2A4CC093UL, 0x00793834UL, 0x0096472AUL, 0x0000022DUL, 9600, 450, 1, 7 },
 };
 
 /* POCSAG (mode 6, transmit only): POCSAG 1200 bit/s 2FSK: +-4500 Hz
@@ -119,8 +118,6 @@ static const struct rf_plan rf_plans[RF_PLAN_COUNT] = {
 /*   R3: DEMOD_CLK = XTAL/2, CDR_CLK = /192 = 38.4 kHz (32 x 1200) */
 #define RF_POCSAG_R3 0x2A4F0093UL
 #define RF_POCSAG_DEV_HZ 4500
-#define RF_POCSAG_TFD 160
 #define RF_POCSAG_BITRATE 1200
-#define RF_DEV_STEP_MHZ 28125   /* R2 deviation step, mHz */
 
 #endif
